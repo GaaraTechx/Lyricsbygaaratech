@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>7 Years — Lecteur de paroles automatique</title>
+<style>
+  :root {
+    --bg: #0f1724;
+    --card: #0b1220;
+    --accent: #f59e0b;
+    --muted: #94a3b8;
+    --chorus: #22c55e; /* vert pour CHORUS et BRIDGE */
+  }
+  html, body {
+    height: 100%;
+    margin: 0;
+    font-family: Inter, system-ui, Segoe UI, Roboto, 'Helvetica Neue', Arial;
+  }
+  body {
+    background: linear-gradient(180deg, #071029 0%, #081226 100%);
+    color: #e6eef8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .player {
+    width: 960px;
+    max-width: 96%;
+    background: var(--card);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .title {
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .meta {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .lyrics-wrap {
+    height: 420px;
+    overflow: hidden;
+    margin-top: 18px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.03));
+    padding: 18px;
+    position: relative;
+  }
+  .lyrics {
+    line-height: 1.9;
+    font-size: 18px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    transition: top 0.5s;
+  }
+  .line {
+    padding: 4px 6px;
+    border-radius: 6px;
+  }
+  .line.current {
+    background: linear-gradient(90deg, rgba(245,158,11,0.12), rgba(245,158,11,0.04));
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .section {
+    color: var(--chorus);
+    font-weight: 700;
+    margin-top: 14px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .controls {
+    margin-top: 12px;
+    display: flex;
+    gap: 12px;
+  }
+  button {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #0b1220;
+    font-weight: 600;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="player">
+  <header>
+    <div>
+      <div class="title">7 Years — Lecteur de paroles automatique</div>
+      <div class="meta">Défilement automatique synchronisé avec la musique</div>
+    </div>
+  </header>
+
+  <div class="lyrics-wrap">
+    <div id="lyrics" class="lyrics" aria-live="polite"></div>
+  </div>
+
+  <div class="controls">
+    <button id="playBtn">Play</button>
+    <button id="stopBtn">Stop</button>
+    <button id="restartBtn">Recommencer</button>
+  </div>
+
+  <audio id="audio" loop>
+    <source src="https://files.catbox.moe/itwf7x.mp3" type="audio/mpeg">
+  </audio>
+</div>
+
+<script>
+let lines = [
+  { text: 'I only see my goals', duration: 2000 },
+  { text: "I don't believe en failure", duration: 2000 },
+  { text: 'Cause I know the smallest voices, they can make it major', duration: 3550 },
+  { text: 'I got my boys with me', duration: 2000 },
+  { text: 'at least those in favor', duration: 2000 },
+  { text: "And if we don't meet before I leave, I hope I'll see you later", duration: 3400 },
+
+  // CHORUS section
+  { text: '', section: 'CHORUS' },
+  { text: 'Once, I was twenty years old, my story got told', duration: 5000 },
+  { text: 'I was writing bout everything I saw before me, Once, I was twenty years old', duration: 9000 },
+
+  // BRIDGE section
+  { text: '', section: 'BRIDGE' },
+  { text: "Soon, we'll be thirty years old, our songs have been sold", duration: 7000 },
+  { text: "We've traveled around the world and we're still roaming", duration: 3000 },
+  { text: "Soon, we'll be thirty years old", duration: 3000 }
+];
+
+const lyricsEl = document.getElementById('lyrics');
+lines.forEach(l => {
+  if (l.section) {
+    const sec = document.createElement('div');
+    sec.className = 'section';
+    sec.textContent = l.section;
+    lyricsEl.appendChild(sec);
+  } else {
+    const div = document.createElement('div');
+    div.className = 'line';
+    div.textContent = l.text;
+    lyricsEl.appendChild(div);
+  }
+});
+
+const lineEls = lyricsEl.querySelectorAll('.line');
+let currentIndex = 0;
+let timeoutId = null;
+let remaining = 0;
+let startTime = 0;
+let isPlaying = false;
+
+function highlightLine(index) {
+  lineEls.forEach((l, i) => l.classList.toggle('current', i === index));
+  const wrap = document.querySelector('.lyrics-wrap');
+  const current = lineEls[index];
+  if (current) {
+    const offset = current.offsetTop - wrap.offsetHeight / 2 + current.offsetHeight / 2;
+    lyricsEl.style.top = `-${offset}px`;
+  }
+}
+
+function playNextLine() {
+  if (!isPlaying || currentIndex >= lineEls.length) return;
+
+  highlightLine(currentIndex);
+  startTime = Date.now();
+
+  timeoutId = setTimeout(() => {
+    currentIndex++;
+    remaining = 0;
+    playNextLine();
+  }, remaining || lines.filter(l => !l.section)[currentIndex].duration);
+}
+
+function pauseLyrics() {
+  if (timeoutId) {
+    clearTimeout(timeoutId);
+    remaining = lines.filter(l => !l.section)[currentIndex]?.duration - (Date.now() - startTime);
+  }
+}
+
+function resetLyrics() {
+  clearTimeout(timeoutId);
+  currentIndex = 0;
+  remaining = 0;
+  lyricsEl.style.top = '0';
+  lineEls.forEach(l => l.classList.remove('current'));
+}
+
+const audio = document.getElementById('audio');
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  if (!isPlaying) {
+    isPlaying = true;
+    audio.play();
+    setTimeout(() => {
+      if (isPlaying) playNextLine();
+    }, 2000);
+  }
+});
+
+document.getElementById('stopBtn').addEventListener('click', () => {
+  isPlaying = false;
+  audio.pause();
+  pauseLyrics();
+});
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  audio.currentTime = 0;
+  resetLyrics();
+  isPlaying = true;
+  audio.play();
+  setTimeout(() => {
+    if (isPlaying) playNextLine();
+  }, 1000);
+});
+
+audio.addEventListener('pause', () => {
+  isPlaying = false;
+  pauseLyrics();
+});
+
+audio.addEventListener('play', () => {
+  if (!isPlaying) {
+    isPlaying = true;
+    setTimeout(() => {
+      if (isPlaying) playNextLine();
+    }, 1000);
+  }
+});
+
+// 🔁 Quand la musique redémarre en boucle, on recommence les paroles
+audio.addEventListener('timeupdate', () => {
+  if (audio.currentTime < 0.1 && currentIndex !== 0) {
+    resetLyrics();
+    if (!isPlaying) {
+      isPlaying = true;
+      setTimeout(() => {
+        if (isPlaying) playNextLine();
+      }, 1000);
+    }
+  }
+});
+</script>
+
+</body>
+</html>
